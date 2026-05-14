@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs{% endblock %}
+{% block content %}
+<div x-data="auditPage()" x-init="init()">
+    <h1 class="text-2xl font-bold mb-6">Audit Logs</h1>
+    <div class="flex flex-wrap gap-2 mb-4">
+        <input type="text" x-model="filterAction" placeholder="Filter action" class="bg-gray-800 border border-gray-700 rounded px-3 py-1.5 text-sm text-gray-200">
+        <button @click="loadLogs" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded text-sm">Apply</button>
+    </div>
+    <div x-show="loading" class="text-center py-8 text-gray-400">Loading logs...</div>
+    <div x-show="!loading && logs.length === 0" class="text-gray-400 text-center py-8">No audit entries.</div>
+    <div x-show="logs.length > 0" class="bg-gray-800 border border-gray-700 rounded-lg overflow-hidden shadow-md">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="border-b border-gray-700">
+                    <th class="text-left px-4 py-2 text-gray-400">Timestamp</th>
+                    <th class="text-left px-4 py-2 text-gray-400">Action</th>
+                    <th class="text-left px-4 py-2 text-gray-400">User ID</th>
+                    <th class="text-left px-4 py-2 text-gray-400">Resource</th>
+                    <th class="text-left px-4 py-2 text-gray-400">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                <template x-for="log in logs" :key="log.id">
+                    <tr class="border-b border-gray-700 last:border-0">
+                        <td class="px-4 py-2 text-gray-300" x-text="new Date(log.timestamp).toLocaleString()"></td>
+                        <td class="px-4 py-2">
+                            <span :class="actionClass(log.action)" x-text="log.action"></span>
+                        </td>
+                        <td class="px-4 py-2 text-gray-400" x-text="log.user_id || '-'"></td>
+                        <td class="px-4 py-2 text-gray-400" x-text="(log.resource_type || '') + (log.resource_id ? ' #' + log.resource_id : '')"></td>
+                        <td class="px-4 py-2 text-gray-500" x-text="log.details || ''"></td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+    function auditPage() {
+        return {
+            logs: [],
+            loading: true,
+            filterAction: '',
+            async init() {
+                if (!window.VaultyAuth.isLoggedIn()) { window.location.href = '/login'; return; }
+                await this.loadLogs();
+            },
+            async loadLogs() {
+                this.loading = true;
+                try {
+                    let url = '/api/v1/audit/?limit=200';
+                    if (this.filterAction) url += '&action=' + encodeURIComponent(this.filterAction);
+                    const res = await window.VaultyAPI.get(url);
+                    if (res.ok) {
+                        this.logs = await res.json();
+                    } else if (res.status === 403) {
+                        alert('Access denied. Only superusers can view all audit logs.');
+                    }
+                } catch (e) { console.error(e); }
+                finally { this.loading = false; }
+            },
+            actionClass(action) {
+                if (action.includes('view') || action.includes('login')) return 'text-blue-400';
+                if (action.includes('create')) return 'text-emerald-400';
+                if (action.includes('delete')) return 'text-red-400';
+                return 'text-gray-400';
+            }
+        }
+    }
+</script>
+{% endblock %}

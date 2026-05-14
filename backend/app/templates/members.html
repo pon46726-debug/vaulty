@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Members{% endblock %}
+{% block content %}
+<div x-data="membersPage({{ project_id }})" x-init="init()">
+    <nav class="text-sm text-gray-400 mb-4">
+        <a href="/" class="hover:text-white">Projects</a> /
+        <a :href="'/projects/' + projectId" class="hover:text-white" x-text="project?.name || 'Project'"></a> /
+        <span class="text-gray-200">Members</span>
+    </nav>
+
+    <div class="flex items-center justify-between mb-6">
+        <h1 class="text-2xl font-bold">Project Members</h1>
+        <button @click="showAddMember = true" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded text-sm">+ Add Member</button>
+    </div>
+
+    <!-- Add Member Modal -->
+    <div x-show="showAddMember" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50" @click.self="showAddMember = false">
+        <div class="bg-gray-800 border border-gray-700 rounded-lg p-6 w-full max-w-md shadow-2xl">
+            <h2 class="text-lg font-semibold mb-4">Add Member</h2>
+            <form @submit.prevent="addMember">
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-300 mb-1">User ID</label>
+                    <input type="number" x-model="newMember.user_id" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-gray-100">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-300 mb-1">Role</label>
+                    <select x-model="newMember.role" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-gray-100">
+                        <option value="reader">Reader</option>
+                        <option value="writer">Writer</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+                <div x-show="error" x-text="error" class="text-red-400 text-sm mb-3"></div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" @click="showAddMember = false" class="px-4 py-2 text-gray-400 hover:text-white">Cancel</button>
+                    <button type="submit" :disabled="loading" class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-600 text-white px-4 py-2 rounded" x-text="loading ? 'Adding...' : 'Add'"></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div x-show="loading" class="text-center py-8 text-gray-400">Loading members...</div>
+    <div x-show="!loading" class="bg-gray-800 border border-gray-700 rounded-lg overflow-hidden shadow-md">
+        <table class="w-full">
+            <thead>
+                <tr class="border-b border-gray-700">
+                    <th class="text-left px-4 py-3 text-sm text-gray-400">User</th>
+                    <th class="text-left px-4 py-3 text-sm text-gray-400">Role</th>
+                    <th class="text-right px-4 py-3 text-sm text-gray-400" x-show="currentRole === 'owner' || currentRole === 'admin'">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <template x-for="member in members" :key="member.user_id">
+                    <tr class="border-b border-gray-700 last:border-0">
+                        <td class="px-4 py-3 text-sm text-gray-200" x-text="member.user?.username || member.user_id"></td>
+                        <td class="px-4 py-3 text-sm">
+                            <span :class="roleClass(member.role)" x-text="member.role"></span>
+                        </td>
+                        <td class="px-4 py-3 text-right" x-show="currentRole === 'owner' || currentRole === 'admin'">
+                            <template x-if="(currentRole === 'owner' || currentRole === 'admin') && member.role !== 'owner'">
+                                <div class="flex justify-end space-x-2">
+                                    <select @change="changeRole(member, $event.target.value)" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-gray-200">
+                                        <option value="" disabled selected>Change</option>
+                                        <option value="reader">Reader</option>
+                                        <option value="writer">Writer</option>
+                                        <option value="admin">Admin</option>
+                                    </select>
+                                    <button @click="removeMember(member)" class="text-red-400 hover:text-red-300 text-xs">Remove</button>
+                                </div>
+                            </template>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+    function membersPage(projectId) {
+        return {
+            projectId,
+            project: null,
+            members: [],
+            currentRole: '',
+            loading: true,
+            showAddMember: false,
+            newMember: { user_id: '', role: 'reader' },
+            error: '',
+            async init() {
+                if (!window.VaultyAuth.isLoggedIn()) { window.location.href = '/login'; return; }
+                await this.loadProject();
+                await this.loadMembers();
+            },
+            async loadProject() {
+                try {
+                    const res = await window.VaultyAPI.get(`/api/v1/projects/${this.projectId}`);
+                    if (res.ok) {
+                        this.project = await res.json();
+                        // определим свою роль
+                        const user = window.VaultyAuth.getUser();
+                        const me = this.project.members?.find(m => m.user_id === user.id);
+                        this.currentRole = me ? me.role : '';
+                    }
+                } catch (e) { console.error(e); }
+            },
+            async loadMembers() {
+                this.loading = true;
+                try {
+                    const res = await window.VaultyAPI.get(`/api/v1/projects/${this.projectId}/members`);
+                    if (res.ok) {
+                        this.members = await res.json();
+                    }
+                } catch (e) { console.error(e); }
+                finally { this.loading = false; }
+            },
+            roleClass(role) {
+                if (role === 'owner') return 'text-purple-400';
+                if (role === 'admin') return 'text-blue-400';
+                if (role === 'writer') return 'text-yellow-400';
+                return 'text-gray-400';
+            },
+            async addMember() {
+                this.error = '';
+                this.loading = true;
+                try {
+                    const res = await window.VaultyAPI.post(`/api/v1/projects/${this.projectId}/members`, {
+                        user_id: parseInt(this.newMember.user_id),
+                        role: this.newMember.role
+                    });
+                    if (res.ok) {
+                        this.showAddMember = false;
+                        this.newMember = { user_id: '', role: 'reader' };
+                        await this.loadMembers();
+                    } else {
+                        const err = await res.json();
+                        this.error = err.detail || 'Failed to add member';
+                    }
+                } catch (e) { this.error = e.message; }
+                finally { this.loading = false; }
+            },
+            async changeRole(member, newRole) {
+                try {
+                    const res = await window.VaultyAPI.put(`/api/v1/projects/${this.projectId}/members/${member.user_id}/role`, { role: newRole });
+                    if (res.ok) await this.loadMembers();
+                    else alert('Failed to change role');
+                } catch (e) { alert(e.message); }
+            },
+            async removeMember(member) {
+                if (!confirm(`Remove ${member.user?.username || member.user_id}?`)) return;
+                try {
+                    const res = await window.VaultyAPI.delete(`/api/v1/projects/${this.projectId}/members/${member.user_id}`);
+                    if (res.ok) await this.loadMembers();
+                    else alert('Failed to remove member');
+                } catch (e) { alert(e.message); }
+            }
+        }
+    }
+</script>
+{% endblock %}

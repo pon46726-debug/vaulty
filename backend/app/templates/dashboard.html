@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div x-data="dashboard()" x-init="init()">
+    <div class="flex items-center justify-between mb-6">
+        <h1 class="text-2xl font-bold">Projects</h1>
+        <button @click="showCreate = true" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded transition-colors text-sm">
+            + New Project
+        </button>
+    </div>
+
+    <!-- Create Project Modal -->
+    <div x-show="showCreate" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50" @click.self="showCreate = false">
+        <div class="bg-gray-800 border border-gray-700 rounded-lg p-6 w-full max-w-md shadow-2xl">
+            <h2 class="text-lg font-semibold mb-4">Create New Project</h2>
+            <form @submit.prevent="createProject">
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-300 mb-1">Name</label>
+                    <input type="text" x-model="newProject.name" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-gray-100 focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-300 mb-1">Description</label>
+                    <textarea x-model="newProject.description" rows="2" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-gray-100 focus:outline-none focus:border-emerald-500"></textarea>
+                </div>
+                <div x-show="createError" x-text="createError" class="text-red-400 text-sm mb-3"></div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" @click="showCreate = false" class="px-4 py-2 text-gray-400 hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" :disabled="creating" class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-600 text-white px-4 py-2 rounded transition-colors" x-text="creating ? 'Creating...' : 'Create'"></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Project List -->
+    <div x-show="loading" class="text-center py-8 text-gray-400">Loading projects...</div>
+    <div x-show="!loading && projects.length === 0" class="text-center py-12 bg-gray-800 border border-gray-700 rounded-lg">
+        <p class="text-gray-400">No projects yet. Create your first project to start storing secrets.</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <template x-for="project in projects" :key="project.id">
+            <a :href="'/projects/' + project.id" class="block bg-gray-800 border border-gray-700 rounded-lg p-5 hover:border-emerald-500 transition-colors shadow-md">
+                <h2 class="text-lg font-semibold text-emerald-400" x-text="project.name"></h2>
+                <p class="text-gray-400 text-sm mt-1" x-text="project.description || 'No description'"></p>
+                <p class="text-gray-500 text-xs mt-3" x-text="'Created ' + new Date(project.created_at).toLocaleDateString()"></p>
+            </a>
+        </template>
+    </div>
+</div>
+<script>
+    function dashboard() {
+        return {
+            projects: [],
+            loading: true,
+            showCreate: false,
+            creating: false,
+            createError: '',
+            newProject: { name: '', description: '' },
+            async init() {
+                if (!window.VaultyAuth.isLoggedIn()) {
+                    window.location.href = '/login';
+                    return;
+                }
+                await this.loadProjects();
+            },
+            async loadProjects() {
+                this.loading = true;
+                try {
+                    const res = await window.VaultyAPI.get('/api/v1/projects/');
+                    if (res.ok) {
+                        this.projects = await res.json();
+                    }
+                } catch (e) {
+                    console.error('Failed to load projects', e);
+                } finally {
+                    this.loading = false;
+                }
+            },
+            async createProject() {
+                this.createError = '';
+                this.creating = true;
+                try {
+                    const res = await window.VaultyAPI.post('/api/v1/projects/', this.newProject);
+                    if (res.ok) {
+                        this.showCreate = false;
+                        this.newProject = { name: '', description: '' };
+                        await this.loadProjects();
+                    } else {
+                        const err = await res.json();
+                        this.createError = err.detail || 'Failed to create project';
+                    }
+                } catch (e) {
+                    this.createError = e.message;
+                } finally {
+                    this.creating = false;
+                }
+            }
+        }
+    }
+</script>
+{% endblock %}

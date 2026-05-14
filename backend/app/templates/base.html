@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vaulty - {% block title %}Dashboard{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+    <script src="/static/app.js"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col">
+    <nav class="bg-gray-900 border-b border-gray-800 px-6 py-3 flex items-center justify-between">
+        <div class="flex items-center space-x-6">
+            <a href="/" class="text-xl font-bold text-emerald-400 hover:text-emerald-300 transition-colors">
+                <svg class="inline-block w-6 h-6 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+                Vaulty
+            </a>
+            <div id="nav-links" class="hidden md:flex space-x-4" x-data>
+                <template x-if="window.VaultyAuth && window.VaultyAuth.isLoggedIn()">
+                    <a href="/" class="text-gray-300 hover:text-white transition-colors">Dashboard</a>
+                </template>
+            </div>
+        </div>
+        <div id="auth-section" x-data="authNav()" x-init="init()" class="flex items-center space-x-4">
+            <template x-if="!loggedIn">
+                <div class="space-x-3">
+                    <a href="/login" class="text-gray-300 hover:text-white transition-colors">Login</a>
+                    <a href="/register" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded transition-colors text-sm">Register</a>
+                </div>
+            </template>
+            <template x-if="loggedIn">
+                <div class="flex items-center space-x-4">
+                    <span class="text-gray-400 text-sm" x-text="username"></span>
+                    <a href="/audit" class="text-gray-400 hover:text-white text-sm" x-show="isSuperuser">Audit</a>
+                    <button @click="logout" class="text-gray-400 hover:text-red-400 transition-colors text-sm">Logout</button>
+                </div>
+            </template>
+        </div>
+    </nav>
+
+    <main class="flex-1 container mx-auto px-4 py-8 max-w-7xl">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="bg-gray-900 border-t border-gray-800 py-4 text-center text-gray-600 text-sm">
+        Vaulty — Secure Secret Management
+    </footer>
+
+    <script>
+        function authNav() {
+            return {
+                loggedIn: false,
+                username: '',
+                isSuperuser: false,
+                init() {
+                    this.checkAuth();
+                    window.addEventListener('auth-changed', () => this.checkAuth());
+                },
+                checkAuth() {
+                    const auth = window.VaultyAuth;
+                    if (auth) {
+                        this.loggedIn = auth.isLoggedIn();
+                        if (this.loggedIn) {
+                            const user = auth.getUser();
+                            this.username = user ? user.username : '';
+                            this.isSuperuser = user ? user.is_superuser : false;
+                        }
+                    }
+                },
+                async logout() {
+                    await window.VaultyAuth.logout();
+                    this.loggedIn = false;
+                    window.location.href = '/login';
+                }
+            }
+        }
+    </script>
+</body>
+</html>
